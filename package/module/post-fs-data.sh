@@ -1,16 +1,20 @@
 #!/system/bin/sh
 set -x
-while [ -z "$(ls -A /data/adb/modules/)" ]; do
+while [ -z "$(ls -A /data/adb/modules/ 2>/dev/null)" ]; do
 	sleep 1
 done
 DIR=/data/adb/modules/gh-hugepage-reserve
-rm -f "$DIR"/{load,dmesg}.log
-exec 1<>"$DIR"/load.log
-exec 2<>"$DIR"/load.log
+rm -f "$DIR/load.log" "$DIR/dmesg.log"
+exec >"$DIR/load.log" 2>&1
 if [ -f "$DIR/disable" ]; then
 	exit 0
 fi
 if [ -f "$DIR/stamp" ]; then
+	if [ -d /sys/module/gh_hugepage_reserve ]; then
+		# Module is already loaded in this running kernel, so stamp came
+		# from earlier in the same boot rather than a crash; do not re-run.
+		exit 0
+	fi
 	touch "$DIR/crash"
 	rm -f "$DIR/stamp"
 fi
@@ -19,7 +23,7 @@ if [ -f "$DIR/crash" ]; then
 	exit 0
 fi
 touch "$DIR/stamp"
-dmesg &> "$DIR/dmesg.log" &
+dmesg >"$DIR/dmesg.log" 2>&1 &
 # Preflight + insmod live in load.sh so the DroidVM app's runtime "Enable"
 # reproduces exactly this configuration (see load.sh). Everything above is
 # boot-only: the crash watchdog, the logs, and the dmesg tap.
